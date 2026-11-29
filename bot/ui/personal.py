@@ -116,7 +116,7 @@ def personal_stats_embed(
             name="🕒 Last 5 Transactions",
             value="\n".join(
                 f"{_side_meta(tx.get('side', '')).get('emoji', '📜')} "
-                f"{tx.get('item_emoji', '🌟')} ***{tx.get('item_name', '?')}*** 🏷 ***{int(tx.get('quantity') or 0):,}x*** — "
+                f"{tx.get('item_emoji') or '🌟'} ***{tx.get('item_name', '?')}*** 🏷 ***{int(tx.get('quantity') or 0):,}x*** — "
                 f"{_when(tx.get('created_at'))}"
                 for tx in last_5
             ),

@@ -177,11 +177,15 @@ class PersonalBankService:
         }
 
     async def list_bank(self, *, user_id: str) -> list[dict[str, Any]]:
-        return await self.banks.list_for_user(user_id=user_id)
+        rows = await self.banks.list_for_user(user_id=user_id)
+        await self._enrich_emoji_rows(rows)
+        return rows
 
     async def stats(self, *, user_id: str, period: str) -> dict[str, Any]:
         since = period_cutoff(period)
-        return await self.banks.stats(user_id=user_id, since=since)
+        data = await self.banks.stats(user_id=user_id, since=since)
+        await self._enrich_stats(data)
+        return data
 
     async def list_transactions(
         self,
@@ -191,6 +195,64 @@ class PersonalBankService:
         page: int,
         page_size: int = LOG_PAGE_SIZE,
     ) -> tuple[list[dict[str, Any]], int]:
-        return await self.banks.list_transactions(
+        rows, total = await self.banks.list_transactions(
             user_id=user_id, side=side, page=page, page_size=page_size
         )
+        await self._enrich_emoji_rows(rows)
+        return rows, total
+
+    async def _enrich_emoji_rows(self, rows: list[dict[str, Any]]) -> None:
+        if not rows:
+            return
+        try:
+            imap = await self.items.item_map if hasattr(self.items, "item_map") else None
+        except Exception:
+            imap = None
+        # use catalog cache via ItemService helper
+        try:
+            catalog = await self.items.list_items()
+        except Exception:
+            catalog = []
+        by_id = {str(it.get("item_id")): (it.get("item_emoji") or "🌟") for it in catalog if it.get("item_id")}
+        by_name = {str(it.get("item_name") or "").casefold(): (it.get("item_emoji") or "🌟") for it in catalog if it.get("item_name")}
+        for row in rows:
+            eid = str(row.get("item_id") or "")
+            nm = str(row.get("item_name") or "").casefold()
+            resolved = by_id.get(eid) or by_name.get(nm)
+            if resolved:
+                row["item_emoji"] = resolved
+
+    async def _enrich_stats(self, data: dict[str, Any]) -> None:
+        try:
+            catalog = await self.items.list_items()
+        except Exception:
+            catalog = []
+        by_id = {str(it.get("item_id")): (it.get("item_emoji") or "🌟") for it in catalog if it.get("item_id")}
+        by_name = {str(it.get("item_name") or "").casefold(): (it.get("item_emoji") or "🌟") for it in catalog if it.get("item_name")}
+
+        # last_5
+        for tx in data.get("last_5") or []:
+            eid = str(tx.get("item_id") or "")
+            nm = str(tx.get("item_name") or "").casefold()
+            resolved = by_id.get(eid) or by_name.get(nm)
+            if resolved:
+                tx["item_emoji"] = resolved
+
+        for key in ("top_bought", "top_sold"):
+            rebuilt = []
+            for tup in data.get(key) or []:
+                if len(tup) == 3:
+                    name, emoji, qty = tup
+                elif len(tup) == 2:
+                    name, qty = tup
+                    emoji = None
+                else:
+                    continue
+                nm = str(name or "").casefold()
+                resolved = by_name.get(nm)
+                if resolved:
+                    emoji = resolved
+                if not emoji:
+                    emoji = "🌟"
+                rebuilt.append((name, emoji, qty))
+            data[key] = rebuilt
