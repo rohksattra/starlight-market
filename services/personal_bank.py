@@ -145,6 +145,18 @@ class PersonalBankService:
         price = unit_price if unit_price is not None else int(doc.get("item_price") or 0)
         if price < 0:
             raise ValueError("Price cannot be negative")
+        current_stock = int(doc.get("item_stock") or 0)
+        if side == "buy":
+            new_stock = current_stock + quantity
+        else:
+            if quantity > current_stock:
+                raise ValueError(
+                    f"Cannot sell {quantity}; only {current_stock} in stock."
+                )
+            new_stock = current_stock - quantity
+        await self.banks.set_stock(
+            user_id=user_id, item_id=item_id, new_stock=new_stock
+        )
         total = price * quantity
         tx = await self.banks.add_transaction(
             user_id=user_id,
@@ -155,7 +167,13 @@ class PersonalBankService:
             unit_price=price,
             total=total,
         )
-        return {"item": meta, "tx": tx, "unit_price": price, "total": total}
+        return {
+            "item": meta,
+            "tx": tx,
+            "unit_price": price,
+            "total": total,
+            "new_stock": new_stock,
+        }
 
     async def list_bank(self, *, user_id: str) -> list[dict[str, Any]]:
         return await self.banks.list_for_user(user_id=user_id)
