@@ -63,7 +63,7 @@ def personal_stats_embed(
         name="🏦 Stock",
         value=(
             f"Items: ***{stats['bank_count']}***\n"
-            f"Units: ***{stats['stock_units']:,}***\n"
+            f"Units: ***{stats['stock_units']:,}x***\n"
             f"Value: ***{stats['stock_value']:,}***"
         ),
         inline=True,
@@ -71,7 +71,7 @@ def personal_stats_embed(
     embed.add_field(
         name="📥 Buy",
         value=(
-            f"Quantity: ***{stats['buy_qty']:,}***\n"
+            f"Quantity: ***{stats['buy_qty']:,}x***\n"
             f"Total: ***{stats['buy_total']:,}***\n"
             f"Transactions: ***{stats['buy_count']}***"
         ),
@@ -80,7 +80,7 @@ def personal_stats_embed(
     embed.add_field(
         name="📤 Sell",
         value=(
-            f"Quantity: ***{stats['sell_qty']:,}***\n"
+            f"Quantity: ***{stats['sell_qty']:,}x***\n"
             f"Total: ***{stats['sell_total']:,}***\n"
             f"Transactions: ***{stats['sell_count']}***"
         ),
@@ -91,8 +91,8 @@ def personal_stats_embed(
         name="📥 Top 5 Items Bought",
         value=(
             "\n".join(
-                f"{i}. ***{name}*** — 🏷 ***{qty:,}x***"
-                for i, (name, qty) in enumerate(top_bought, start=1)
+                f"{i}. {emoji} ***{name}*** — 🏷 ***{qty:,}x***"
+                for i, (name, emoji, qty) in enumerate(top_bought, start=1)
             )
             or "- No data"
         ),
@@ -103,8 +103,8 @@ def personal_stats_embed(
         name="📤 Top 5 Items Sold",
         value=(
             "\n".join(
-                f"{i}. ***{name}*** — 🏷 ***{qty:,}x***"
-                for i, (name, qty) in enumerate(top_sold, start=1)
+                f"{i}. {emoji} ***{name}*** — 🏷 ***{qty:,}x***"
+                for i, (name, emoji, qty) in enumerate(top_sold, start=1)
             )
             or "- No data"
         ),
@@ -116,7 +116,7 @@ def personal_stats_embed(
             name="🕒 Last 5 Transactions",
             value="\n".join(
                 f"{_side_meta(tx.get('side', '')).get('emoji', '📜')} "
-                f"***{tx.get('item_name', '?')}*** 🏷 ***{int(tx.get('quantity') or 0):,}*** — "
+                f"{tx.get('item_emoji', '🌟')} ***{tx.get('item_name', '?')}*** 🏷 ***{int(tx.get('quantity') or 0):,}x*** — "
                 f"{_when(tx.get('created_at'))}"
                 for tx in last_5
             ),
@@ -141,12 +141,12 @@ def personal_log_embed(
         s = tx.get("side")
         sm = _side_meta(s)
         name = tx.get("item_name") or "Unknown"
-        emoji = "🌟"
+        emoji = tx.get("item_emoji") or "🌟"
         qty = int(tx.get("quantity") or 0)
         unit = int(tx.get("unit_price") or 0)
         total_v = int(tx.get("total") or 0)
         lines.append(
-            f"{sm['emoji']} ***{name}*** 🏷 ***{qty:,}*** @ ***{unit:,}*** = ***{total_v:,}***  "
+            f"{sm['emoji']} {emoji} ***{name}*** 🏷 ***{qty:,}x*** @ ***{unit:,}*** = ***{total_v:,}***  "
             f"— {_when(tx.get('created_at'))}"
         )
     embed = discord.Embed(
@@ -184,7 +184,7 @@ def personal_bank_embed(
         price = int(item.get("item_price") or 0)
         stock = int(item.get("item_stock") or 0)
         price_text = "***Unavailable***" if price <= 0 else f"🪙 ***{price:,}***"
-        line = f"***{emoji} {name}*** — {price_text} — 🏷 ***{stock}***"
+        line = f"***{emoji} {name}*** — {price_text} — 🏷 ***{stock}x***"
         groups.setdefault(cat, []).append(line)
 
     lines: list[str] = []
@@ -224,8 +224,8 @@ def personal_stock_preview_embed(
     )
     embed.add_field(name="Item", value=f"***{emoji} {name}***", inline=True)
     embed.add_field(name="Price", value=f"🪙 ***{price:,}***", inline=True)
-    embed.add_field(name="Quantity", value=f"🏷 ***{qty:,}***", inline=True)
-    embed.add_field(name="New Stock", value=f"🏷 ***{new_stock:,}***", inline=True)
+    embed.add_field(name="Quantity", value=f"🏷 ***{qty:,}x***", inline=True)
+    embed.add_field(name="New Stock", value=f"🏷 ***{new_stock:,}x***", inline=True)
     set_starlight_footer(embed, ctx=ctx, include_button_notice=False)
     return embed
 
@@ -249,11 +249,11 @@ def personal_transaction_preview_embed(
     )
     embed.add_field(name="Item", value=f"***{emoji} {name}***", inline=True)
     embed.add_field(name="Unit Price", value=f"🪙 ***{unit:,}***", inline=True)
-    embed.add_field(name="Quantity", value=f"🏷 ***{qty:,}***", inline=True)
+    embed.add_field(name="Quantity", value=f"🏷 ***{qty:,}x***", inline=True)
     embed.add_field(name="Total", value=f"🪙 ***{total:,}***", inline=True)
     new_stock = result.get("new_stock")
     if new_stock is not None:
-        embed.add_field(name="New Stock", value=f"🏷 ***{int(new_stock):,}***", inline=True)
+        embed.add_field(name="New Stock", value=f"🏷 ***{int(new_stock):,}x***", inline=True)
     set_starlight_footer(embed, ctx=ctx, include_button_notice=False)
     return embed
 
@@ -269,7 +269,7 @@ def personal_add_item_embed(ctx: GameContext, result: dict[str, Any]) -> discord
     )
     embed.add_field(name="Item", value=f"***{emoji} {name}***", inline=True)
     embed.add_field(name="Price", value=f"🪙 ***{price:,}***", inline=True)
-    embed.add_field(name="Stock", value="🏷 ***0***", inline=True)
+    embed.add_field(name="Stock", value="🏷 ***0x***", inline=True)
     set_starlight_footer(embed, ctx=ctx, include_button_notice=False)
     return embed
 

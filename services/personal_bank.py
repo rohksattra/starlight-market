@@ -163,6 +163,7 @@ class PersonalBankService:
             side=side,
             item_id=item_id,
             item_name=str(meta.get("item_name") or "Unknown Item"),
+            item_emoji=str(meta.get("item_emoji") or "🌟"),
             quantity=quantity,
             unit_price=price,
             total=total,

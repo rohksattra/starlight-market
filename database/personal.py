@@ -89,6 +89,7 @@ class PersonalBankRepo:
         side: str,
         item_id: str,
         item_name: str,
+        item_emoji: str = "🌟",
         quantity: int,
         unit_price: int,
         total: int,
@@ -100,6 +101,7 @@ class PersonalBankRepo:
             "side": side,
             "item_id": item_id,
             "item_name": item_name,
+            "item_emoji": item_emoji or "🌟",
             "quantity": Int64(quantity),
             "unit_price": Int64(unit_price),
             "total": Int64(total),
@@ -155,31 +157,46 @@ class PersonalBankRepo:
         sell_qty = 0
         sell_total = 0
         sell_count = 0
-        buy_top: dict[str, int] = {}
-        sell_top: dict[str, int] = {}
+        buy_top: dict[str, list[Any]] = {}
+        sell_top: dict[str, list[Any]] = {}
         last_tx = None
         for tx in txs:
             side = tx.get("side")
             qty = int(tx.get("quantity") or 0)
             total = int(tx.get("total") or 0)
             name = str(tx.get("item_name") or "")
+            emoji = str(tx.get("item_emoji") or "🌟")
             if side == "buy":
                 buy_qty += qty
                 buy_total += total
                 buy_count += 1
-                buy_top[name] = buy_top.get(name, 0) + qty
+                if name in buy_top:
+                    buy_top[name][1] += qty
+                else:
+                    buy_top[name] = [emoji, qty]
             elif side == "sell":
                 sell_qty += qty
                 sell_total += total
                 sell_count += 1
-                sell_top[name] = sell_top.get(name, 0) + qty
+                if name in sell_top:
+                    sell_top[name][1] += qty
+                else:
+                    sell_top[name] = [emoji, qty]
             if last_tx is None or tx.get("created_at", datetime.min) > last_tx.get(
                 "created_at", datetime.min
             ):
                 last_tx = tx
 
-        top_bought = sorted(buy_top.items(), key=lambda kv: kv[1], reverse=True)[:5]
-        top_sold = sorted(sell_top.items(), key=lambda kv: kv[1], reverse=True)[:5]
+        top_bought = sorted(
+            ((name, info[0], info[1]) for name, info in buy_top.items()),
+            key=lambda kv: kv[2],
+            reverse=True,
+        )[:5]
+        top_sold = sorted(
+            ((name, info[0], info[1]) for name, info in sell_top.items()),
+            key=lambda kv: kv[2],
+            reverse=True,
+        )[:5]
         last_5 = sorted(
             txs, key=lambda t: t.get("created_at", datetime.min), reverse=True
         )[:5]
