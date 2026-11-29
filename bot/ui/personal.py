@@ -564,7 +564,8 @@ class PersonalBankView(ui.View):
     async def load(self) -> None:
         if self.service is None or self.ctx is None:
             return
-        self.rows = await self.service.list_bank(user_id=self.user_id)
+        rows = await self.service.list_bank(user_id=self.user_id)
+        self.rows = [r for r in rows if int(r.get("item_stock") or 0) > 0]
         self.total = len(self.rows)
         self._sync_buttons()
 

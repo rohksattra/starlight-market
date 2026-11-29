@@ -169,4 +169,7 @@ async def ensure_indexes(db_name: str) -> None:
     if not await _has_index(db.personal_transactions, keys=["user_id", "created_at"]):
         await db.personal_transactions.create_index([("user_id", 1), ("created_at", -1)])
 
+    if not await _has_index(db.personal_statistics, keys=["user_id"]):
+        await db.personal_statistics.create_index("user_id", unique=True)
+
     log.info("Indexes ensured | db=%s", db_name)

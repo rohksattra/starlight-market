@@ -19,6 +19,7 @@ class PersonalBankRepo:
         self.db = get_db(db_name)
         self.banks = self.db.personal_banks
         self.transactions = self.db.personal_transactions
+        self.statistics = self.db.personal_statistics
 
     async def get(self, *, user_id: str, item_id: str) -> dict[str, Any] | None:
         return await self.banks.find_one(
@@ -216,3 +217,35 @@ class PersonalBankRepo:
             "last_5": last_5,
             "last_tx": last_tx,
         }
+
+    async def get_personal_stats(self, *, user_id: str) -> dict[str, Any] | None:
+        return await self.statistics.find_one({"user_id": user_id}, {"_id": 0})
+
+    async def set_personal_stats(self, *, user_id: str, doc: dict[str, Any]) -> None:
+        payload = dict(doc)
+        payload["user_id"] = user_id
+        payload["updated_at"] = utc_now()
+        await self.statistics.update_one(
+            {"user_id": user_id}, {"$set": payload}, upsert=True
+        )
+
+    async def list_all_transactions(self, *, user_id: str) -> list[dict[str, Any]]:
+        cursor = self.transactions.find({"user_id": user_id}, {"_id": 0}).sort(
+            "created_at", 1
+        )
+        return await cursor.to_list(None)
+
+    async def distinct_transaction_users(self) -> list[str]:
+        return await self.transactions.distinct("user_id")
+
+    async def delete_transactions_older_than(
+        self, *, days: int, user_id: str | None = None
+    ) -> int:
+        from datetime import timedelta
+
+        cutoff = utc_now() - timedelta(days=days)
+        match: dict[str, Any] = {"created_at": {"$lt": cutoff}}
+        if user_id is not None:
+            match["user_id"] = user_id
+        res = await self.transactions.delete_many(match)
+        return int(res.deleted_count or 0)

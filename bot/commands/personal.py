@@ -173,6 +173,30 @@ class PersonalCommands(commands.Cog):
         await ctx.send(embed=embed, view=view)
         await success(ctx)
 
+    # -------------------------------------------------------------- prefix: clear
+    @commands.command(name="pclear")
+    async def pclear(self, ctx: commands.Context) -> None:
+        if ctx.guild is None or not isinstance(ctx.author, discord.Member):
+            return
+        tenant = get_context(ctx.guild.id)
+        if not is_personal_owner(ctx.author.id, tenant):
+            await ctx.send(NOT_OWNER, delete_after=8)
+            await failed(ctx)
+            return
+        try:
+            check_cooldown(user_id=ctx.author.id, key="pclear", seconds=10)
+        except ValueError as exc:
+            await ctx.send(str(exc), delete_after=8)
+            await failed(ctx)
+            return
+        service = PersonalBankService(tenant)
+        deleted = await service.clear_old_transactions(days=365)
+        await ctx.send(
+            f"🗑️ Deleted **{deleted}** transaction(s) older than 365 days. "
+            "Statistics preserved in personal_statistics."
+        )
+        await success(ctx)
+
     # ------------------------------------------------------------- slash: stock
     @app_commands.command(name="p-stock", description="(Owner) Increase or reduce personal stock")
     @app_commands.describe(mode="Increase or Reduce", item="Item name", quantity="How many units")

@@ -168,6 +168,17 @@ class PersonalBankService:
             unit_price=price,
             total=total,
         )
+        try:
+            await self._increment_personal_stats(
+                user_id=user_id,
+                side=side,
+                item_name=str(meta.get("item_name") or "Unknown Item"),
+                item_emoji=str(meta.get("item_emoji") or "🌟"),
+                quantity=quantity,
+                total=total,
+            )
+        except Exception:
+            log.exception("Failed to update personal statistics")
         return {
             "item": meta,
             "tx": tx,
@@ -183,7 +194,10 @@ class PersonalBankService:
 
     async def stats(self, *, user_id: str, period: str) -> dict[str, Any]:
         since = period_cutoff(period)
-        data = await self.banks.stats(user_id=user_id, since=since)
+        if since is None:
+            data = await self._stats_from_personal(user_id=user_id)
+        else:
+            data = await self.banks.stats(user_id=user_id, since=since)
         await self._enrich_stats(data)
         return data
 
@@ -256,3 +270,161 @@ class PersonalBankService:
                     emoji = "🌟"
                 rebuilt.append((name, emoji, qty))
             data[key] = rebuilt
+
+    async def _ensure_personal_stats(self, user_id: str) -> None:
+        doc = await self.banks.get_personal_stats(user_id=user_id)
+        if doc is None:
+            await self._rebuild_personal_stats(user_id=user_id)
+
+    async def _rebuild_personal_stats(self, user_id: str) -> None:
+        txs = await self.banks.list_all_transactions(user_id=user_id)
+        buy_qty = buy_total = buy_count = 0
+        sell_qty = sell_total = sell_count = 0
+        buy_top: dict[str, dict[str, Any]] = {}
+        sell_top: dict[str, dict[str, Any]] = {}
+        for tx in txs:
+            side = tx.get("side")
+            qty = int(tx.get("quantity") or 0)
+            total = int(tx.get("total") or 0)
+            name = str(tx.get("item_name") or "")
+            emoji = str(tx.get("item_emoji") or "🌟")
+            if side == "buy":
+                buy_qty += qty
+                buy_total += total
+                buy_count += 1
+                entry = buy_top.get(name, {"emoji": emoji, "qty": 0})
+                entry["emoji"] = emoji
+                entry["qty"] = int(entry.get("qty") or 0) + qty
+                buy_top[name] = entry
+            elif side == "sell":
+                sell_qty += qty
+                sell_total += total
+                sell_count += 1
+                entry = sell_top.get(name, {"emoji": emoji, "qty": 0})
+                entry["emoji"] = emoji
+                entry["qty"] = int(entry.get("qty") or 0) + qty
+                sell_top[name] = entry
+        doc = {
+            "buy_qty": buy_qty,
+            "buy_total": buy_total,
+            "buy_count": buy_count,
+            "sell_qty": sell_qty,
+            "sell_total": sell_total,
+            "sell_count": sell_count,
+            "buy_top": buy_top,
+            "sell_top": sell_top,
+        }
+        await self.banks.set_personal_stats(user_id=user_id, doc=doc)
+
+    async def _increment_personal_stats(
+        self,
+        *,
+        user_id: str,
+        side: str,
+        item_name: str,
+        item_emoji: str,
+        quantity: int,
+        total: int,
+    ) -> None:
+        await self._ensure_personal_stats(user_id=user_id)
+        doc = await self.banks.get_personal_stats(user_id=user_id) or {}
+        if side == "buy":
+            doc["buy_qty"] = int(doc.get("buy_qty") or 0) + quantity
+            doc["buy_total"] = int(doc.get("buy_total") or 0) + total
+            doc["buy_count"] = int(doc.get("buy_count") or 0) + 1
+            top = doc.get("buy_top") or {}
+            if not isinstance(top, dict):
+                top = {}
+            entry = top.get(item_name, {"emoji": item_emoji, "qty": 0})
+            if not isinstance(entry, dict):
+                entry = {"emoji": item_emoji, "qty": 0}
+            entry["emoji"] = item_emoji or entry.get("emoji") or "🌟"
+            entry["qty"] = int(entry.get("qty") or 0) + quantity
+            top[item_name] = entry
+            doc["buy_top"] = top
+        else:
+            doc["sell_qty"] = int(doc.get("sell_qty") or 0) + quantity
+            doc["sell_total"] = int(doc.get("sell_total") or 0) + total
+            doc["sell_count"] = int(doc.get("sell_count") or 0) + 1
+            top = doc.get("sell_top") or {}
+            if not isinstance(top, dict):
+                top = {}
+            entry = top.get(item_name, {"emoji": item_emoji, "qty": 0})
+            if not isinstance(entry, dict):
+                entry = {"emoji": item_emoji, "qty": 0}
+            entry["emoji"] = item_emoji or entry.get("emoji") or "🌟"
+            entry["qty"] = int(entry.get("qty") or 0) + quantity
+            top[item_name] = entry
+            doc["sell_top"] = top
+        # strip meta keys not needed
+        for k in ("user_id", "updated_at", "_id"):
+            doc.pop(k, None)
+        await self.banks.set_personal_stats(user_id=user_id, doc=doc)
+
+    async def _stats_from_personal(self, *, user_id: str) -> dict[str, Any]:
+        await self._ensure_personal_stats(user_id=user_id)
+        pstats = await self.banks.get_personal_stats(user_id=user_id) or {}
+        bank_rows = await self.list_bank(user_id=user_id)
+        stock_units = 0
+        stock_value = 0
+        for row in bank_rows:
+            qty = int(row.get("item_stock") or 0)
+            price = int(row.get("item_price") or 0)
+            stock_units += qty
+            stock_value += qty * price
+
+        def _top(raw: Any) -> list[tuple[Any, ...]]:
+            out: list[tuple[Any, ...]] = []
+            if isinstance(raw, dict):
+                for name, info in raw.items():
+                    if isinstance(info, dict):
+                        emoji = info.get("emoji") or "🌟"
+                        qty = int(info.get("qty") or 0)
+                    elif isinstance(info, (list, tuple)):
+                        emoji = info[0] if len(info) > 1 else "🌟"
+                        qty = int(info[-1]) if info else 0
+                    else:
+                        emoji = "🌟"
+                        qty = 0
+                    out.append((name, emoji, qty))
+            return sorted(out, key=lambda kv: kv[2], reverse=True)[:5]
+
+        top_bought = _top(pstats.get("buy_top"))
+        top_sold = _top(pstats.get("sell_top"))
+
+        rows, _ = await self.banks.list_transactions(
+            user_id=user_id, side=None, page=0, page_size=5
+        )
+        await self._enrich_emoji_rows(rows)
+        last_5 = rows
+
+        return {
+            "stock_units": stock_units,
+            "stock_value": stock_value,
+            "bank_count": len(bank_rows),
+            "buy_qty": int(pstats.get("buy_qty") or 0),
+            "buy_total": int(pstats.get("buy_total") or 0),
+            "buy_count": int(pstats.get("buy_count") or 0),
+            "sell_qty": int(pstats.get("sell_qty") or 0),
+            "sell_total": int(pstats.get("sell_total") or 0),
+            "sell_count": int(pstats.get("sell_count") or 0),
+            "top_bought": top_bought,
+            "top_sold": top_sold,
+            "last_5": last_5,
+            "last_tx": None,
+        }
+
+    async def clear_old_transactions(self, *, days: int = 365) -> int:
+        # Backfill statistics for all users who have transactions first.
+        try:
+            user_ids = await self.banks.distinct_transaction_users()
+        except Exception:
+            user_ids = []
+        for uid in user_ids or []:
+            try:
+                await self._ensure_personal_stats(str(uid))
+                await self._rebuild_personal_stats(str(uid))
+            except Exception:
+                log.exception("Failed to rebuild personal stats for %s", uid)
+        deleted = await self.banks.delete_transactions_older_than(days=days)
+        return int(deleted or 0)
