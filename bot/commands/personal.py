@@ -50,7 +50,7 @@ async def _item_autocomplete(
     svc = ItemService(tenant)
     items = await svc.search_items(current, limit=25)
     return [
-        app_commands.Choice(name=f"{it.get('item_emoji','🌟')} {it.get('item_name','?')}", value=str(it.get("item_id")))
+        app_commands.Choice(name=str(it.get("item_name", "?")), value=str(it.get("item_id")))
         for it in items
     ]
 
@@ -71,7 +71,7 @@ async def _bank_item_autocomplete(
             continue
         out.append(
             app_commands.Choice(
-                name=f"{r.get('item_emoji','🌟')} {name}", value=str(r.get("item_id"))
+                name=name, value=str(r.get("item_id"))
             )
         )
         if len(out) >= 25:
