@@ -155,28 +155,34 @@ class PersonalBankRepo:
         sell_qty = 0
         sell_total = 0
         sell_count = 0
-        top: dict[str, int] = {}
+        buy_top: dict[str, int] = {}
+        sell_top: dict[str, int] = {}
         last_tx = None
         for tx in txs:
             side = tx.get("side")
             qty = int(tx.get("quantity") or 0)
             total = int(tx.get("total") or 0)
+            name = str(tx.get("item_name") or "")
             if side == "buy":
                 buy_qty += qty
                 buy_total += total
                 buy_count += 1
+                buy_top[name] = buy_top.get(name, 0) + qty
             elif side == "sell":
                 sell_qty += qty
                 sell_total += total
                 sell_count += 1
-            name = str(tx.get("item_name") or "")
-            top[name] = top.get(name, 0) + qty
+                sell_top[name] = sell_top.get(name, 0) + qty
             if last_tx is None or tx.get("created_at", datetime.min) > last_tx.get(
                 "created_at", datetime.min
             ):
                 last_tx = tx
 
-        top_items = sorted(top.items(), key=lambda kv: kv[1], reverse=True)[:5]
+        top_bought = sorted(buy_top.items(), key=lambda kv: kv[1], reverse=True)[:5]
+        top_sold = sorted(sell_top.items(), key=lambda kv: kv[1], reverse=True)[:5]
+        last_5 = sorted(
+            txs, key=lambda t: t.get("created_at", datetime.min), reverse=True
+        )[:5]
 
         return {
             "stock_units": stock_units,
@@ -188,9 +194,8 @@ class PersonalBankRepo:
             "sell_qty": sell_qty,
             "sell_total": sell_total,
             "sell_count": sell_count,
-            "net_gold": sell_total - buy_total,
-            "avg_buy": (buy_total // buy_qty) if buy_qty else 0,
-            "avg_sell": (sell_total // sell_qty) if sell_qty else 0,
-            "top_items": top_items,
+            "top_bought": top_bought,
+            "top_sold": top_sold,
+            "last_5": last_5,
             "last_tx": last_tx,
         }

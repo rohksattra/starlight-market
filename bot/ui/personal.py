@@ -71,47 +71,47 @@ def personal_stats_embed(
     embed.add_field(
         name="📥 Buy",
         value=(
-            f"Qty: **{stats['buy_qty']:,}**\n"
+            f"Quantity: **{stats['buy_qty']:,}**\n"
             f"Total: **{stats['buy_total']:,}**\n"
-            f"Tx: **{stats['buy_count']}**"
+            f"Transactions: **{stats['buy_count']}**"
         ),
         inline=True,
     )
     embed.add_field(
         name="📤 Sell",
         value=(
-            f"Qty: **{stats['sell_qty']:,}**\n"
+            f"Quantity: **{stats['sell_qty']:,}**\n"
             f"Total: **{stats['sell_total']:,}**\n"
-            f"Tx: **{stats['sell_count']}**"
+            f"Transactions: **{stats['sell_count']}**"
         ),
         inline=True,
     )
     embed.add_field(
-        name="📈 Net Gold",
-        value=f"**{stats['net_gold']:,}**",
-        inline=True,
-    )
-    embed.add_field(
-        name="📊 Average Price",
-        value=f"Buy: **{stats['avg_buy']:,}**\nSell: **{stats['avg_sell']:,}**",
-        inline=True,
-    )
-    last = stats.get("last_tx")
-    embed.add_field(
-        name="🕒 Last Transaction",
+        name="📥 Top 5 Items Bought",
         value=(
-            f"{_side_meta(last['side'])['emoji']} **{last['item_name']}** 🏷 {last['quantity']}\n"
-            f"{_when(last['created_at'])}"
-            if last
-            else "—"
+            "\n".join(f"• {name} — {qty:,}" for name, qty in (stats.get("top_bought") or []))
+            or "—"
         ),
-        inline=True,
+        inline=False,
     )
-    top = stats.get("top_items") or []
-    if top:
+    embed.add_field(
+        name="📤 Top 5 Items Sold",
+        value=(
+            "\n".join(f"• {name} — {qty:,}" for name, qty in (stats.get("top_sold") or []))
+            or "—"
+        ),
+        inline=False,
+    )
+    last_5 = stats.get("last_5") or []
+    if last_5:
         embed.add_field(
-            name="🏅 Top Items",
-            value="\n".join(f"• {name} — {qty:,}" for name, qty in top),
+            name="🕒 Last 5 Transactions",
+            value="\n".join(
+                f"{_side_meta(tx.get('side', '')).get('emoji', '📜')} "
+                f"**{tx.get('item_name', '?')}** 🏷 {int(tx.get('quantity') or 0):,} · "
+                f"{_when(tx.get('created_at'))}"
+                for tx in last_5
+            ),
             inline=False,
         )
     set_starlight_footer(
