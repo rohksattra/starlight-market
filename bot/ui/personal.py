@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import logging
+import time
 from datetime import datetime
-from typing import Any
+from typing import Any, Dict
 
 import discord
 from discord import ui
@@ -21,6 +22,7 @@ from services.personal_bank import (
 log = logging.getLogger("bot.ui.personal")
 
 _COLOR = 0xFFD700
+_REFRESH_COOLDOWN = 60
 
 
 def _fmt(value: int | float | None) -> str:
@@ -295,35 +297,83 @@ class PersonalConfirmView(ui.View):
         await interaction.response.defer()
 
 
+PERSONAL_OWNER_ID = 1385082137186930728
+
+
+def _resolve_ctx(interaction: discord.Interaction) -> GameContext | None:
+    if interaction.guild is None:
+        return None
+    from core.tenant import get_context
+
+    return get_context(interaction.guild.id)
+
+
+def _is_owner(interaction: discord.Interaction) -> bool:
+    return int(interaction.user.id) == PERSONAL_OWNER_ID
+
+
 class PersonalStatsView(ui.View):
     def __init__(
         self,
         *,
-        ctx: GameContext,
-        service: PersonalBankService,
-        user_id: str,
+        ctx: GameContext | None = None,
+        service: PersonalBankService | None = None,
+        user_id: str | None = None,
         period: str = "all",
     ) -> None:
-        super().__init__(timeout=VIEW_TIMEOUT_SECONDS)
+        super().__init__(timeout=None)
         self.ctx = ctx
         self.service = service
-        self.user_id = user_id
+        self.user_id = user_id or str(PERSONAL_OWNER_ID)
         self.period = period
-        self.message: discord.Message | None = None
+        self._period_btns: dict[str, discord.ui.Button] = {}
+        self._attach_period_buttons()
         self._sync_buttons()
 
+    def _ensure(self, interaction: discord.Interaction) -> bool:
+        if not _is_owner(interaction):
+            return False
+        if self.ctx is None:
+            self.ctx = _resolve_ctx(interaction)
+        if self.ctx is None:
+            return False
+        if self.service is None:
+            self.service = PersonalBankService(self.ctx)
+        return True
+
+    def _attach_period_buttons(self) -> None:
+        self._period_btns = {}
+        mapping = {"7d": "7D", "30d": "30D", "all": "All time"}
+        for key, label in mapping.items():
+            btn = discord.ui.Button(
+                label=label,
+                style=discord.ButtonStyle.secondary,
+                custom_id=f"personal:stats:{key}",
+            )
+            btn.callback = self._make_callback(key)
+            self._period_btns[key] = btn
+            self.add_item(btn)
+
+    def _make_callback(self, key: str):
+        async def cb(interaction: discord.Interaction) -> None:
+            await self._switch(interaction, key)
+
+        return cb
+
     def _sync_buttons(self) -> None:
-        for child in self.children:
-            if isinstance(child, ui.Button) and child.label in ("7D", "30D", "All time"):
-                child.style = (
-                    discord.ButtonStyle.primary
-                    if child.label == {"7d": "7D", "30d": "30D", "all": "All time"}[self.period]
-                    else discord.ButtonStyle.secondary
-                )
+        mapping = {"7d": "7D", "30d": "30D", "all": "All time"}
+        target = mapping[self.period]
+        for key, btn in self._period_btns.items():
+            btn.style = (
+                discord.ButtonStyle.primary if btn.label == target else discord.ButtonStyle.secondary
+            )
 
     async def _switch(self, interaction: discord.Interaction, period: str) -> None:
-        if str(interaction.user.id) != self.user_id:
+        if not _is_owner(interaction):
             await interaction.response.send_message("❌ Not your panel.", ephemeral=True)
+            return
+        if not self._ensure(interaction):
+            await interaction.response.send_message("❌ Context unavailable.", ephemeral=True)
             return
         self.period = period
         stats = await self.service.stats(user_id=self.user_id, period=period)
@@ -331,52 +381,58 @@ class PersonalStatsView(ui.View):
         self._sync_buttons()
         await interaction.response.edit_message(embed=embed, view=self)
 
-    @ui.button(label="7D", style=discord.ButtonStyle.secondary)
-    async def b7(self, interaction: discord.Interaction, button: ui.Button) -> None:
-        await self._switch(interaction, "7d")
-
-    @ui.button(label="30D", style=discord.ButtonStyle.secondary)
-    async def b30(self, interaction: discord.Interaction, button: ui.Button) -> None:
-        await self._switch(interaction, "30d")
-
-    @ui.button(label="All time", style=discord.ButtonStyle.secondary)
-    async def ball(self, interaction: discord.Interaction, button: ui.Button) -> None:
-        await self._switch(interaction, "all")
-
-    @ui.button(label="✕", style=discord.ButtonStyle.danger)
-    async def close(self, interaction: discord.Interaction, button: ui.Button) -> None:
-        if str(interaction.user.id) != self.user_id:
-            await interaction.response.send_message("❌ Not your panel.", ephemeral=True)
-            return
-        await interaction.response.edit_message(view=None)
-        self.stop()
-
 
 class PersonalLogView(ui.View):
     def __init__(
         self,
         *,
-        ctx: GameContext,
-        service: PersonalBankService,
-        user_id: str,
-        side: str | None,
-        page: int,
+        ctx: GameContext | None = None,
+        service: PersonalBankService | None = None,
+        user_id: str | None = None,
+        side: str | None = None,
+        page: int = 0,
     ) -> None:
-        super().__init__(timeout=VIEW_TIMEOUT_SECONDS)
+        super().__init__(timeout=None)
         self.ctx = ctx
         self.service = service
-        self.user_id = user_id
+        self.user_id = user_id or str(PERSONAL_OWNER_ID)
         self.side = side
         self.page = page
         self.rows: list[dict[str, Any]] = []
         self.total = 0
-        self.message: discord.Message | None = None
+        self._cooldowns: Dict[int, float] = {}
+        side_key = side or "all"
+        prefix = f"personal:log:{side_key}"
+
+        self.prev_btn = discord.ui.Button(label="◀", style=discord.ButtonStyle.secondary, custom_id=f"{prefix}:prev")
+        self.refresh_btn = discord.ui.Button(label="🔄", style=discord.ButtonStyle.success, custom_id=f"{prefix}:refresh")
+        self.next_btn = discord.ui.Button(label="▶", style=discord.ButtonStyle.secondary, custom_id=f"{prefix}:next")
+        self.prev_btn.callback = self.prev
+        self.refresh_btn.callback = self.refresh
+        self.next_btn.callback = self.next
+        self.add_item(self.prev_btn)
+        self.add_item(self.refresh_btn)
+        self.add_item(self.next_btn)
+        self._sync_buttons()
+
+    def _ensure(self, interaction: discord.Interaction) -> bool:
+        if not _is_owner(interaction):
+            return False
+        if self.ctx is None:
+            self.ctx = _resolve_ctx(interaction)
+        if self.ctx is None:
+            return False
+        if self.service is None:
+            self.service = PersonalBankService(self.ctx)
+        return True
 
     @property
     def total_pages(self) -> int:
         return max(1, (self.total + LOG_PAGE_SIZE - 1) // LOG_PAGE_SIZE)
 
     async def load(self) -> None:
+        if self.service is None or self.ctx is None:
+            return
         self.rows, self.total = await self.service.list_transactions(
             user_id=self.user_id, side=self.side, page=self.page
         )
@@ -386,71 +442,117 @@ class PersonalLogView(ui.View):
         return personal_log_embed(self.ctx, self.rows, self.side, self.page, self.total)
 
     def _sync_buttons(self) -> None:
-        for child in self.children:
-            if isinstance(child, ui.Button) and child.label == "◀":
-                child.disabled = self.page <= 0
-            elif isinstance(child, ui.Button) and child.label == "▶":
-                child.disabled = self.page >= self.total_pages - 1
+        self.prev_btn.disabled = self.page <= 0
+        self.next_btn.disabled = self.page >= self.total_pages - 1
 
-    async def _refresh(self, interaction: discord.Interaction) -> None:
-        await self.load()
-        embed = self.build()
-        await interaction.response.edit_message(embed=embed, view=self)
-
-    @ui.button(label="◀", style=discord.ButtonStyle.secondary)
-    async def prev(self, interaction: discord.Interaction, button: ui.Button) -> None:
-        if str(interaction.user.id) != self.user_id:
+    async def prev(self, interaction: discord.Interaction) -> None:
+        if not _is_owner(interaction):
             await interaction.response.send_message("❌ Not your panel.", ephemeral=True)
+            return
+        if not self._ensure(interaction):
+            await interaction.response.send_message("❌ Context unavailable.", ephemeral=True)
             return
         if self.page <= 0:
             await interaction.response.defer()
             return
         self.page -= 1
-        await self._refresh(interaction)
+        await self.load()
+        embed = self.build()
+        await interaction.response.edit_message(embed=embed, view=self)
 
-    @ui.button(label="▶", style=discord.ButtonStyle.secondary)
-    async def next(self, interaction: discord.Interaction, button: ui.Button) -> None:
-        if str(interaction.user.id) != self.user_id:
+    async def next(self, interaction: discord.Interaction) -> None:
+        if not _is_owner(interaction):
             await interaction.response.send_message("❌ Not your panel.", ephemeral=True)
+            return
+        if not self._ensure(interaction):
+            await interaction.response.send_message("❌ Context unavailable.", ephemeral=True)
             return
         if self.page >= self.total_pages - 1:
             await interaction.response.defer()
             return
         self.page += 1
-        await self._refresh(interaction)
+        await self.load()
+        embed = self.build()
+        await interaction.response.edit_message(embed=embed, view=self)
 
-    @ui.button(label="✕", style=discord.ButtonStyle.danger)
-    async def close(self, interaction: discord.Interaction, button: ui.Button) -> None:
-        if str(interaction.user.id) != self.user_id:
+    async def refresh(self, interaction: discord.Interaction) -> None:
+        if not _is_owner(interaction):
             await interaction.response.send_message("❌ Not your panel.", ephemeral=True)
             return
-        await interaction.response.edit_message(view=None)
-        self.stop()
+        if not self._ensure(interaction):
+            await interaction.response.send_message("❌ Context unavailable.", ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True)
+        user_id = int(self.user_id)
+        now = time.time()
+        last = self._cooldowns.get(user_id)
+        if last is not None and now - last < _REFRESH_COOLDOWN:
+            remaining = int(_REFRESH_COOLDOWN - (now - last))
+            await interaction.followup.send(
+                f"⏳ Please wait **{remaining} seconds** before refreshing again.",
+                ephemeral=True,
+            )
+            return
+        self._cooldowns[user_id] = now
+        try:
+            self.page = 0
+            await self.load()
+            embed = self.build()
+            await interaction.message.edit(embed=embed, view=self)
+        except Exception:
+            log.exception("Failed to refresh personal transaction log")
+            self._cooldowns.pop(user_id, None)
+            await interaction.followup.send("❌ Failed to refresh transaction log.", ephemeral=True)
 
 
 class PersonalBankView(ui.View):
     def __init__(
         self,
         *,
-        ctx: GameContext,
-        service: PersonalBankService,
-        user_id: str,
+        ctx: GameContext | None = None,
+        service: PersonalBankService | None = None,
+        user_id: str | None = None,
         page: int = 0,
     ) -> None:
-        super().__init__(timeout=VIEW_TIMEOUT_SECONDS)
+        super().__init__(timeout=None)
         self.ctx = ctx
         self.service = service
-        self.user_id = user_id
+        self.user_id = user_id or str(PERSONAL_OWNER_ID)
         self.page = page
         self.rows: list[dict[str, Any]] = []
         self.total = 0
-        self.message: discord.Message | None = None
+        self._cooldowns: Dict[int, float] = {}
+        prefix = "personal:bank"
+
+        self.prev_btn = discord.ui.Button(label="◀", style=discord.ButtonStyle.secondary, custom_id=f"{prefix}:prev")
+        self.refresh_btn = discord.ui.Button(label="🔄", style=discord.ButtonStyle.success, custom_id=f"{prefix}:refresh")
+        self.next_btn = discord.ui.Button(label="▶", style=discord.ButtonStyle.secondary, custom_id=f"{prefix}:next")
+        self.prev_btn.callback = self.prev
+        self.refresh_btn.callback = self.refresh
+        self.next_btn.callback = self.next
+        self.add_item(self.prev_btn)
+        self.add_item(self.refresh_btn)
+        self.add_item(self.next_btn)
+        self._sync_buttons()
+
+    def _ensure(self, interaction: discord.Interaction) -> bool:
+        if not _is_owner(interaction):
+            return False
+        if self.ctx is None:
+            self.ctx = _resolve_ctx(interaction)
+        if self.ctx is None:
+            return False
+        if self.service is None:
+            self.service = PersonalBankService(self.ctx)
+        return True
 
     @property
     def total_pages(self) -> int:
         return max(1, (self.total + BANK_PAGE_SIZE - 1) // BANK_PAGE_SIZE)
 
     async def load(self) -> None:
+        if self.service is None or self.ctx is None:
+            return
         self.rows = await self.service.list_bank(user_id=self.user_id)
         self.total = len(self.rows)
         self._sync_buttons()
@@ -459,43 +561,64 @@ class PersonalBankView(ui.View):
         return personal_bank_embed(self.ctx, self.rows, self.page, self.total)
 
     def _sync_buttons(self) -> None:
-        for child in self.children:
-            if isinstance(child, ui.Button) and child.label == "◀":
-                child.disabled = self.page <= 0
-            elif isinstance(child, ui.Button) and child.label == "▶":
-                child.disabled = self.page >= self.total_pages - 1
+        self.prev_btn.disabled = self.page <= 0
+        self.next_btn.disabled = self.page >= self.total_pages - 1
 
-    async def _refresh(self, interaction: discord.Interaction) -> None:
-        await self.load()
-        embed = self.build()
-        await interaction.response.edit_message(embed=embed, view=self)
-
-    @ui.button(label="◀", style=discord.ButtonStyle.secondary)
-    async def prev(self, interaction: discord.Interaction, button: ui.Button) -> None:
-        if str(interaction.user.id) != self.user_id:
+    async def prev(self, interaction: discord.Interaction) -> None:
+        if not _is_owner(interaction):
             await interaction.response.send_message("❌ Not your panel.", ephemeral=True)
+            return
+        if not self._ensure(interaction):
+            await interaction.response.send_message("❌ Context unavailable.", ephemeral=True)
             return
         if self.page <= 0:
             await interaction.response.defer()
             return
         self.page -= 1
-        await self._refresh(interaction)
+        await self.load()
+        embed = self.build()
+        await interaction.response.edit_message(embed=embed, view=self)
 
-    @ui.button(label="▶", style=discord.ButtonStyle.secondary)
-    async def next(self, interaction: discord.Interaction, button: ui.Button) -> None:
-        if str(interaction.user.id) != self.user_id:
+    async def next(self, interaction: discord.Interaction) -> None:
+        if not _is_owner(interaction):
             await interaction.response.send_message("❌ Not your panel.", ephemeral=True)
+            return
+        if not self._ensure(interaction):
+            await interaction.response.send_message("❌ Context unavailable.", ephemeral=True)
             return
         if self.page >= self.total_pages - 1:
             await interaction.response.defer()
             return
         self.page += 1
-        await self._refresh(interaction)
+        await self.load()
+        embed = self.build()
+        await interaction.response.edit_message(embed=embed, view=self)
 
-    @ui.button(label="✕", style=discord.ButtonStyle.danger)
-    async def close(self, interaction: discord.Interaction, button: ui.Button) -> None:
-        if str(interaction.user.id) != self.user_id:
+    async def refresh(self, interaction: discord.Interaction) -> None:
+        if not _is_owner(interaction):
             await interaction.response.send_message("❌ Not your panel.", ephemeral=True)
             return
-        await interaction.response.edit_message(view=None)
-        self.stop()
+        if not self._ensure(interaction):
+            await interaction.response.send_message("❌ Context unavailable.", ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True)
+        user_id = int(self.user_id)
+        now = time.time()
+        last = self._cooldowns.get(user_id)
+        if last is not None and now - last < _REFRESH_COOLDOWN:
+            remaining = int(_REFRESH_COOLDOWN - (now - last))
+            await interaction.followup.send(
+                f"⏳ Please wait **{remaining} seconds** before refreshing again.",
+                ephemeral=True,
+            )
+            return
+        self._cooldowns[user_id] = now
+        try:
+            self.page = 0
+            await self.load()
+            embed = self.build()
+            await interaction.message.edit(embed=embed, view=self)
+        except Exception:
+            log.exception("Failed to refresh personal bank")
+            self._cooldowns.pop(user_id, None)
+            await interaction.followup.send("❌ Failed to refresh personal bank.", ephemeral=True)

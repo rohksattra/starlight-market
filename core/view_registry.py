@@ -1,3 +1,4 @@
+# Register persistent Discord views.
 """Register persistent Discord views."""
 from __future__ import annotations
 
@@ -23,6 +24,11 @@ from bot.ui.market import (
     RatedLeaderboardPaginationView,
 )
 from bot.ui.orders import OrderClaimView, OrderCloseView, RatingWorkerButton
+from bot.ui.personal import (
+    PersonalBankView,
+    PersonalLogView,
+    PersonalStatsView,
+)
 from bot.ui.staff import RoleClaimView
 from core.tenant import all_contexts
 from models.games import BATTLE_GAME_TYPES, LEADERBOARD_TYPES
@@ -85,8 +91,13 @@ async def register_persistent_views(bot: commands.Bot) -> None:
     bot.add_view(RatingWorkerButton())
     bot.add_view(RoleClaimView())
 
+    bot.add_view(PersonalStatsView())
+    bot.add_view(PersonalBankView())
+    for side in (None, "buy", "sell"):
+        bot.add_view(PersonalLogView(side=side))
+
     for lb_type, title in _LB_TITLES.items():
-        bot.add_view(LeaderboardPaginationView(lb_type=lb_type, title=title))  # type: ignore[arg-type]
+        bot.add_view(LeaderboardPaginationView(lb_type=lb_type, title=title))
 
     register_game_persistent_views(bot)
     await recover_game_battle_timers(bot)
