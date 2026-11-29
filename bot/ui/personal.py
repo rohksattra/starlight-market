@@ -62,7 +62,7 @@ def personal_stats_embed(
     embed.add_field(
         name="🏦 Stock",
         value=(
-            f"Items: ***{stats['bank_count']}***\n"
+            f"Items: ***{stats['bank_count']:,}***\n"
             f"Units: ***{stats['stock_units']:,}x***\n"
             f"Value: ***{stats['stock_value']:,}***"
         ),
@@ -73,7 +73,7 @@ def personal_stats_embed(
         value=(
             f"Quantity: ***{stats['buy_qty']:,}x***\n"
             f"Total: ***{stats['buy_total']:,}***\n"
-            f"Transactions: ***{stats['buy_count']}***"
+            f"Transactions: ***{stats['buy_count']:,}***"
         ),
         inline=True,
     )
@@ -82,7 +82,7 @@ def personal_stats_embed(
         value=(
             f"Quantity: ***{stats['sell_qty']:,}x***\n"
             f"Total: ***{stats['sell_total']:,}***\n"
-            f"Transactions: ***{stats['sell_count']}***"
+            f"Transactions: ***{stats['sell_count']:,}***"
         ),
         inline=True,
     )
@@ -184,7 +184,7 @@ def personal_bank_embed(
         price = int(item.get("item_price") or 0)
         stock = int(item.get("item_stock") or 0)
         price_text = "***Unavailable***" if price <= 0 else f"🪙 ***{price:,}***"
-        line = f"***{emoji} {name}*** — {price_text} — 🏷 ***{stock}x***"
+        line = f"***{emoji} {name}*** — {price_text} — 🏷 ***{stock:,}x***"
         groups.setdefault(cat, []).append(line)
 
     lines: list[str] = []
