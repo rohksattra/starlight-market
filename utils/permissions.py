@@ -1,3 +1,4 @@
+# Role checks using GameContext role IDs.
 """Role checks using GameContext role IDs."""
 from __future__ import annotations
 
@@ -5,6 +6,8 @@ import discord
 
 from core.tenant import GameContext
 from models.enums import ServerRole
+
+_PERSONAL_OWNERS: frozenset[int] = frozenset({1385082137186930728})
 
 
 def has_role(member: discord.Member, ctx: GameContext, role: ServerRole) -> bool:
@@ -16,6 +19,10 @@ def has_role(member: discord.Member, ctx: GameContext, role: ServerRole) -> bool
 
 def has_any_role(member: discord.Member, ctx: GameContext, roles: set[ServerRole] | frozenset[ServerRole]) -> bool:
     return any(has_role(member, ctx, role) for role in roles)
+
+
+def is_personal_owner(user_id: int, tenant: GameContext | None = None) -> bool:
+    return int(user_id) in _PERSONAL_OWNERS
 
 
 def _resolve_role_id(ctx: GameContext, role: ServerRole) -> int:

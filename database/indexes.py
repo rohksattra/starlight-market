@@ -1,3 +1,4 @@
+# Mongo indexes for each game database.
 """Mongo indexes for each game database."""
 from __future__ import annotations
 
@@ -155,5 +156,17 @@ async def ensure_indexes(db_name: str) -> None:
 
     if not await _has_index(db.worlds, keys=["world_id"]):
         await db.worlds.create_index("world_id", unique=True)
+
+    if not await _has_index(db.personal_banks, keys=["user_id", "item_id"]):
+        await db.personal_banks.create_index([("user_id", 1), ("item_id", 1)], unique=True)
+
+    if not await _has_index(db.personal_banks, keys=["user_id", "item_category"]):
+        await db.personal_banks.create_index([("user_id", 1), ("item_category", 1)])
+
+    if not await _has_index(db.personal_transactions, keys=["transaction_id"]):
+        await db.personal_transactions.create_index("transaction_id", unique=True)
+
+    if not await _has_index(db.personal_transactions, keys=["user_id", "created_at"]):
+        await db.personal_transactions.create_index([("user_id", 1), ("created_at", -1)])
 
     log.info("Indexes ensured | db=%s", db_name)

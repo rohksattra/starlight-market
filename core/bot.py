@@ -1,3 +1,4 @@
+# Bot entrypoint, extension loading, and shutdown.
 """Bot entrypoint, extension loading, and shutdown."""
 from __future__ import annotations
 
@@ -18,7 +19,13 @@ from utils.logger import setup_logging
 
 log = logging.getLogger("core.bot")
 
-COA_ONLY_COMMANDS: tuple[str, ...] = ("monster-grind",)
+COA_ONLY_COMMANDS: tuple[str, ...] = (
+    "monster-grind",
+    "p-stock",
+    "p-transaction",
+    "p-add-item",
+    "p-update-item-price",
+)
 
 EXTENSIONS: tuple[str, ...] = (
     "bot.events.members",
@@ -28,6 +35,7 @@ EXTENSIONS: tuple[str, ...] = (
     "bot.commands.market",
     "bot.commands.staff",
     "bot.commands.community",
+    "bot.commands.personal",
 )
 
 
@@ -86,7 +94,7 @@ def run_bot() -> None:
     async def on_ready() -> None:
         if getattr(bot, "_ready_ran", False):
             return
-        bot._ready_ran = True  # type: ignore[attr-defined]
+        bot._ready_ran = True
         if bot.user:
             log.info("Connected as %s (%s)", bot.user, bot.user.id)
         log.info("Bot is fully ready | tenants=%d", len(all_contexts()))
