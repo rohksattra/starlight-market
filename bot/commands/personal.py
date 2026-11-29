@@ -177,7 +177,7 @@ class PersonalCommands(commands.Cog):
     @app_commands.command(name="p-stock", description="(Owner) Increase or reduce personal stock")
     @app_commands.describe(mode="Increase or Reduce", item="Item name", quantity="How many units")
     @app_commands.choices(mode=STOCK_MODES)
-    @app_commands.autocomplete(item=_item_autocomplete)
+    @app_commands.autocomplete(item=_bank_item_autocomplete)
     async def p_stock(
         self, interaction: discord.Interaction, mode: str, item: str, quantity: int
     ) -> None:
@@ -219,7 +219,7 @@ class PersonalCommands(commands.Cog):
     @app_commands.command(name="p-transaction", description="(Owner) Record a personal Buy or Sell transaction")
     @app_commands.describe(mode="Buy or Sell", item="Item name", quantity="How many units")
     @app_commands.choices(mode=TRANSACTION_MODES)
-    @app_commands.autocomplete(item=_item_autocomplete)
+    @app_commands.autocomplete(item=_bank_item_autocomplete)
     async def p_transaction(
         self, interaction: discord.Interaction, mode: str, item: str, quantity: int
     ) -> None:
