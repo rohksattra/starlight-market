@@ -13,8 +13,8 @@ from services.items import ItemService
 
 log = logging.getLogger("services.personal_bank")
 
-BANK_PAGE_SIZE = 25
-LOG_PAGE_SIZE = 25
+BANK_PAGE_SIZE = 15
+LOG_PAGE_SIZE = 20
 VIEW_TIMEOUT_SECONDS = 180
 
 
