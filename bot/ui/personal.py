@@ -146,11 +146,14 @@ def personal_log_embed(
         unit = int(tx.get("unit_price") or 0)
         total_v = int(tx.get("total") or 0)
         lines.append(
-            f"{sm['emoji']} {emoji} ***{name}*** 🏷 ***{qty:,}x*** @ 🪙 ***{unit:,}*** = 🪙 ***{total_v:,}***  "
-            f"— {_when(tx.get('created_at'))}"
+            f"{sm['emoji']} {_when(tx.get('created_at'))} — {emoji} ***{name}*** 🏷 ***{qty:,}x*** @ 🪙 ***{unit:,}*** = 🪙 ***{total_v:,}***"
         )
+    if side in (None, "all"):
+        title = "📜 Personal Transaction Log"
+    else:
+        title = f"📜 Personal Transaction Log — ***{meta['label']}***"
     embed = discord.Embed(
-        title=f"📜 Personal Transaction Log — ***{meta['label']}***",
+        title=title,
         description="\n".join(lines) if lines else "⚠️ No transactions.",
         color=_COLOR,
     )
