@@ -62,27 +62,27 @@ def personal_stats_embed(
     embed.add_field(
         name="🏦 Stock",
         value=(
-            f"Items: ***{stats['bank_count']:,}***\n"
-            f"Units: ***{stats['stock_units']:,}x***\n"
-            f"Value: ***{stats['stock_value']:,}***"
+            f"Items: 📦 ***{stats['bank_count']:,}***\n"
+            f"Units: 🏷 ***{stats['stock_units']:,}x***\n"
+            f"Value: 🪙 ***{stats['stock_value']:,}***"
         ),
         inline=True,
     )
     embed.add_field(
         name="📥 Buy",
         value=(
-            f"Quantity: ***{stats['buy_qty']:,}x***\n"
-            f"Total: ***{stats['buy_total']:,}***\n"
-            f"Transactions: ***{stats['buy_count']:,}***"
+            f"Quantity: 🏷 ***{stats['buy_qty']:,}x***\n"
+            f"Total: 🪙 ***{stats['buy_total']:,}***\n"
+            f"Transactions: 📜 ***{stats['buy_count']:,}***"
         ),
         inline=True,
     )
     embed.add_field(
         name="📤 Sell",
         value=(
-            f"Quantity: ***{stats['sell_qty']:,}x***\n"
-            f"Total: ***{stats['sell_total']:,}***\n"
-            f"Transactions: ***{stats['sell_count']:,}***"
+            f"Quantity: 🏷 ***{stats['sell_qty']:,}x***\n"
+            f"Total: 🪙 ***{stats['sell_total']:,}***\n"
+            f"Transactions: 📜 ***{stats['sell_count']:,}***"
         ),
         inline=True,
     )
@@ -146,7 +146,7 @@ def personal_log_embed(
         unit = int(tx.get("unit_price") or 0)
         total_v = int(tx.get("total") or 0)
         lines.append(
-            f"{sm['emoji']} {emoji} ***{name}*** 🏷 ***{qty:,}x*** @ ***{unit:,}*** = ***{total_v:,}***  "
+            f"{sm['emoji']} {emoji} ***{name}*** 🏷 ***{qty:,}x*** @ 🪙 ***{unit:,}*** = 🪙 ***{total_v:,}***  "
             f"— {_when(tx.get('created_at'))}"
         )
     embed = discord.Embed(

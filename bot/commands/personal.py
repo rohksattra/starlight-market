@@ -64,11 +64,16 @@ async def _bank_item_autocomplete(
     svc = PersonalBankService(tenant)
     rows = await svc.list_bank(user_id=str(interaction.user.id))
     needle = current.strip().lower()
-    out = []
+    filtered = []
     for r in rows:
         name = str(r.get("item_name") or "")
         if needle and needle not in name.lower():
             continue
+        filtered.append(r)
+    filtered.sort(key=lambda r: str(r.get("item_name") or "").casefold())
+    out = []
+    for r in filtered:
+        name = str(r.get("item_name") or "")
         out.append(
             app_commands.Choice(
                 name=name, value=str(r.get("item_id"))
