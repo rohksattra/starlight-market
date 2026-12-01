@@ -60,11 +60,12 @@ def personal_stats_embed(
         color=_COLOR,
     )
     embed.add_field(
-        name="🏦 Stock",
+        name="🏦 Bank",
         value=(
             f"Items: 📦 ***{stats['bank_count']:,}***\n"
             f"Units: 🏷 ***{stats['stock_units']:,}x***\n"
-            f"Value: 🪙 ***{stats['stock_value']:,}***"
+            f"Value: 🪙 ***{stats['stock_value']:,}***\n"
+            f"Gold: 🪙 ***{stats['gold']:,}***"
         ),
         inline=True,
     )
@@ -78,12 +79,11 @@ def personal_stats_embed(
         inline=True,
     )
     embed.add_field(
-        name="🏦 Bank",
+        name="📤 Sell",
         value=(
-            f"Items: 📦 ***{stats['bank_count']:,}***\n"
-            f"Units: 🏷 ***{stats['stock_units']:,}x***\n"
-            f"Value: 🪙 ***{stats['stock_value']:,}***\n"
-            f"Gold: 🪙 ***{stats['gold']:,}***"
+            f"Quantity: 🏷 ***{stats['sell_qty']:,}x***\n"
+            f"Total: 🪙 ***{stats['sell_total']:,}***\n"
+            f"Transactions: 📜 ***{stats['sell_count']:,}***"
         ),
         inline=True,
     )
