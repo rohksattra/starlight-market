@@ -304,6 +304,8 @@ class PersonalBankService:
                 entry["emoji"] = emoji
                 entry["qty"] = int(entry.get("qty") or 0) + qty
                 sell_top[name] = entry
+        # gold = net earned (sell total - buy total)
+        gold = sell_total - buy_total
         doc = {
             "buy_qty": buy_qty,
             "buy_total": buy_total,
@@ -313,6 +315,7 @@ class PersonalBankService:
             "sell_count": sell_count,
             "buy_top": buy_top,
             "sell_top": sell_top,
+            "gold": gold,
         }
         await self.banks.set_personal_stats(user_id=user_id, doc=doc)
 
@@ -332,6 +335,8 @@ class PersonalBankService:
             doc["buy_qty"] = int(doc.get("buy_qty") or 0) + quantity
             doc["buy_total"] = int(doc.get("buy_total") or 0) + total
             doc["buy_count"] = int(doc.get("buy_count") or 0) + 1
+            # Gold decreases on buy (spending)
+            doc["gold"] = int(doc.get("gold") or 0) - total
             top = doc.get("buy_top") or {}
             if not isinstance(top, dict):
                 top = {}
@@ -346,6 +351,8 @@ class PersonalBankService:
             doc["sell_qty"] = int(doc.get("sell_qty") or 0) + quantity
             doc["sell_total"] = int(doc.get("sell_total") or 0) + total
             doc["sell_count"] = int(doc.get("sell_count") or 0) + 1
+            # Gold increases on sell (earning)
+            doc["gold"] = int(doc.get("gold") or 0) + total
             top = doc.get("sell_top") or {}
             if not isinstance(top, dict):
                 top = {}
@@ -361,6 +368,19 @@ class PersonalBankService:
             doc.pop(k, None)
         await self.banks.set_personal_stats(user_id=user_id, doc=doc)
 
+    async def modify_gold(self, *, user_id: str, amount: int) -> None:
+        """Add or subtract gold from a user's personal balance.
+
+        Positive `amount` adds gold; negative `amount` removes gold.
+        The user's gold balance will never go below 0.
+        """
+        await self._ensure_personal_stats(user_id=user_id)
+        doc = await self.banks.get_personal_stats(user_id=user_id) or {}
+        current = int(doc.get("gold") or 0)
+        new_balance = max(0, current + amount)
+        doc["gold"] = new_balance
+        await self.banks.set_personal_stats(user_id=user_id, doc=doc)
+
     async def _stats_from_personal(self, *, user_id: str) -> dict[str, Any]:
         await self._ensure_personal_stats(user_id=user_id)
         pstats = await self.banks.get_personal_stats(user_id=user_id) or {}
@@ -372,6 +392,8 @@ class PersonalBankService:
             price = int(row.get("item_price") or 0)
             stock_units += qty
             stock_value += qty * price
+
+        gold = int(pstats.get("gold") or 0)
 
         def _top(raw: Any) -> list[tuple[Any, ...]]:
             out: list[tuple[Any, ...]] = []
@@ -412,6 +434,7 @@ class PersonalBankService:
             "top_sold": top_sold,
             "last_5": last_5,
             "last_tx": None,
+            "gold": gold,
         }
 
     async def clear_old_transactions(self, *, days: int = 365) -> int:

@@ -338,6 +338,40 @@ class PersonalCommands(commands.Cog):
         embed = personal_update_price_embed(tenant, result)
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
+    # --------------------------------------------------------- slash: modify gold
+    @app_commands.command(name="p-modify-gold", description="(Owner) Add or subtract personal gold balance")
+    @app_commands.choices(mode=STOCK_MODES)
+    @app_commands.describe(amount="Amount to add (positive) or subtract (negative)", mode="Increase or Reduce")
+    async def p_modify_gold(
+        self, interaction: discord.Interaction, mode: str, amount: int
+    ) -> None:
+        tenant = get_context(interaction.guild_id) if interaction.guild_id else None
+        denied = self._owner_gate(interaction.user.id, tenant)
+        if denied is not None or tenant is None:
+            await interaction.response.send_message(denied or NOT_OWNER, ephemeral=True)
+            return
+        service = PersonalBankService(tenant)
+        try:
+            check_cooldown(user_id=interaction.user.id, key="pmodifygold", seconds=5)
+        except ValueError as exc:
+            await interaction.response.send_message(str(exc), ephemeral=True)
+            return
+        # jika mode reduce, amount dibalik jadi negatif
+        if mode == "reduce":
+            amount = -amount
+        try:
+            await service.modify_gold(user_id=str(interaction.user.id), amount=amount)
+        except ValueError as exc:
+            await interaction.response.send_message(str(exc), ephemeral=True)
+            return
+        new_stats = await service.stats(user_id=str(interaction.user.id), period="all")
+        new_gold = new_stats.get("gold", 0)
+        action = "dikurangi" if mode == "reduce" else "ditambahkan"
+        await interaction.response.send_message(
+            f"✅ Gold **{abs(amount):,}** {action}. New balance: **{max(0, int(new_gold)):,}**",
+            ephemeral=True,
+        )
+
 
 async def setup(bot: commands.Bot) -> None:
     await bot.add_cog(PersonalCommands(bot))

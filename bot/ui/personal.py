@@ -86,6 +86,13 @@ def personal_stats_embed(
         ),
         inline=True,
     )
+    embed.add_field(
+        name="🪙 Gold",
+        value=(
+            f"***{stats['gold']:,}***"
+        ),
+        inline=True,
+    )
     top_bought = stats.get("top_bought") or []
     embed.add_field(
         name="📥 Top 5 Items Bought",

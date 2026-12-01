@@ -202,6 +202,8 @@ class PersonalBankRepo:
             txs, key=lambda t: t.get("created_at", datetime.min), reverse=True
         )[:5]
 
+        # gold = net earned (sell total - buy total) for the period
+        gold = sell_total - buy_total
         return {
             "stock_units": stock_units,
             "stock_value": stock_value,
@@ -216,6 +218,7 @@ class PersonalBankRepo:
             "top_sold": top_sold,
             "last_5": last_5,
             "last_tx": last_tx,
+            "gold": gold,
         }
 
     async def get_personal_stats(self, *, user_id: str) -> dict[str, Any] | None:
