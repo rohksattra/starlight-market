@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 import discord
-from discord.errors import InteractionResponded, NotFound
+from discord.errors import HTTPException, InteractionResponded, NotFound
 
 
 async def safe_defer(interaction: discord.Interaction, *, ephemeral: bool = False) -> None:
@@ -11,6 +12,12 @@ async def safe_defer(interaction: discord.Interaction, *, ephemeral: bool = Fals
         if not interaction.response.is_done():
             await interaction.response.defer(ephemeral=ephemeral)
     except (NotFound, InteractionResponded):
+        return
+    except HTTPException as exc:
+        if exc.status == 429:
+            await _retry_after(exc)
+            if not interaction.response.is_done():
+                await interaction.response.defer(ephemeral=ephemeral)
         return
 
 
@@ -31,6 +38,11 @@ def _build_kwargs(
     if ephemeral is not None:
         kwargs["ephemeral"] = ephemeral
     return kwargs
+
+
+async def _retry_after(exc: HTTPException) -> None:
+    delay = getattr(exc, "retry_after", None) or 1.0
+    await asyncio.sleep(min(max(float(delay), 1.0), 10.0))
 
 
 async def safe_respond(
@@ -54,6 +66,17 @@ async def safe_respond(
             await interaction.followup.send(**kwargs)
     except (NotFound, InteractionResponded):
         return
+    except HTTPException as exc:
+        if exc.status == 429:
+            await _retry_after(exc)
+            try:
+                if not interaction.response.is_done():
+                    await interaction.response.send_message(**kwargs)
+                else:
+                    await interaction.followup.send(**kwargs)
+            except (NotFound, InteractionResponded, HTTPException):
+                return
+        return
 
 
 async def safe_edit_message(
@@ -72,4 +95,15 @@ async def safe_edit_message(
         else:
             await interaction.response.edit_message(**kwargs)
     except (NotFound, InteractionResponded):
+        return
+    except HTTPException as exc:
+        if exc.status == 429:
+            await _retry_after(exc)
+            try:
+                if interaction.response.is_done():
+                    await interaction.edit_original_response(**kwargs)
+                else:
+                    await interaction.response.edit_message(**kwargs)
+            except (NotFound, InteractionResponded, HTTPException):
+                return
         return
