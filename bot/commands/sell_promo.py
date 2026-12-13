@@ -1,7 +1,7 @@
 import discord
 from discord import app_commands
 from discord.ext import commands
-from core.tenant import GameContext
+from core.tenant import get_context as tenant_get_context
 
 
 class SellPromoCommands(commands.Cog):
@@ -12,8 +12,7 @@ class SellPromoCommands(commands.Cog):
     @app_commands.describe()
     async def sell_promo(self, interaction: discord.Interaction) -> None:
         """Generate a sell promotion message from user's personal bank items."""
-        from core.bot import get_context
-        ctx = get_context(interaction.guild.id) if interaction.guild else None
+        ctx = tenant_get_context(interaction.guild.id) if interaction.guild else None
         user_id = interaction.user.id
         view = SellPromoView(ctx, user_id)
         await interaction.response.send_message(view=view, ephemeral=True)
