@@ -1,4 +1,11 @@
-"""Personal Promo context menu (personal owner only)."""
+"""Personal Promo (personal owner only).
+
+Provides two entry points that open the same ephemeral UI:
+  * Slash command: /p-promo
+  * Message context menu: "Personal Promo" (right-click a message -> Apps)
+
+The slash command is the most reliable; the context menu is a convenience.
+"""
 from __future__ import annotations
 
 import logging
@@ -19,13 +26,12 @@ class PersonalPromoCommands(commands.Cog):
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot
 
+        # Context menu (message) - convenience entry point.
         self.personal_promo_ctx = app_commands.ContextMenu(
             name="Personal Promo",
-            callback=self.personal_promo,
+            callback=self.personal_promo_ctx_callback,
         )
 
-        # Register per-guild so the menu propagates instantly (global
-        # commands can take up to an hour to show up in clients).
         guild_ids: list[int] = []
         try:
             for ctx in all_contexts():
@@ -43,7 +49,6 @@ class PersonalPromoCommands(commands.Cog):
                 log.info("Personal Promo context menu registered for guilds: %s", guild_ids)
             except Exception:
                 log.exception("Failed to register Personal Promo context menu per-guild")
-                # Fallback: register globally.
                 try:
                     old = self.bot.tree.get_command(
                         "Personal Promo",
@@ -58,7 +63,6 @@ class PersonalPromoCommands(commands.Cog):
                 except Exception:
                     log.exception("Failed to register Personal Promo context menu globally")
         else:
-            # No tenants loaded yet: register globally as fallback.
             try:
                 old = self.bot.tree.get_command(
                     "Personal Promo",
@@ -84,15 +88,8 @@ class PersonalPromoCommands(commands.Cog):
             except Exception:
                 pass
 
-    async def personal_promo(
-        self,
-        interaction: discord.Interaction,
-        message: discord.Message,
-    ) -> None:
-        try:
-            await interaction.response.defer(ephemeral=True)
-        except Exception:
-            pass
+    # ---- shared opener ----
+    async def _open(self, interaction: discord.Interaction) -> None:
         if not is_personal_owner(interaction.user.id):
             await safe_respond(interaction, content="❌ Hanya owner yang dapat menggunakan ini.", ephemeral=True)
             return
@@ -119,6 +116,27 @@ class PersonalPromoCommands(commands.Cog):
             view=view,
             ephemeral=True,
         )
+
+    # ---- slash command ----
+    @app_commands.command(name="p-promo", description="(Owner) Generate a copy-paste sell message from your personal bank items")
+    async def p_promo_slash(self, interaction: discord.Interaction) -> None:
+        try:
+            await interaction.response.defer(ephemeral=True)
+        except Exception:
+            pass
+        await self._open(interaction)
+
+    # ---- context menu (message) ----
+    async def personal_promo_ctx_callback(
+        self,
+        interaction: discord.Interaction,
+        message: discord.Message,
+    ) -> None:
+        try:
+            await interaction.response.defer(ephemeral=True)
+        except Exception:
+            pass
+        await self._open(interaction)
 
 
 async def setup(bot: commands.Bot) -> None:
