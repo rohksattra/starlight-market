@@ -2,6 +2,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 from core.tenant import get_context as tenant_get_context
+from bot.ui.sell_promo import SellPromoView
 
 
 class SellPromoCommands(commands.Cog):

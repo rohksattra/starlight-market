@@ -1,7 +1,9 @@
 import discord
 import logging
 from datetime import datetime
+from typing import Any
 from services.personal_bank import PersonalBankService
+from core.tenant import GameContext
 
 
 def format_k(value: int) -> str:
@@ -70,10 +72,6 @@ class SellPromoView(discord.ui.View):
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         return await super().interaction_check(interaction) and interaction.user.id == self.user_id
 
-    @discord.ui.select(
-        placeholder="Pilih kategori item...",
-        options=[]
-    )
     class CategorySelect(discord.ui.Select):
         def __init__(self, view: "SellPromoView", categories: list[str]) -> None:
             super().__init__(placeholder="Pilih kategori item...", min_values=1, max_values=1)
@@ -86,10 +84,6 @@ class SellPromoView(discord.ui.View):
             await self._view._build_item_select(category)
             await interaction.response.edit_message(view=self._view)
 
-    @discord.ui.select(
-        placeholder="Pilih item...",
-        options=[]
-    )
     class ItemSelect(discord.ui.Select):
         def __init__(self, view: "SellPromoView") -> None:
             super().__init__(placeholder="Pilih item...", min_values=1, max_values=1)
@@ -136,24 +130,21 @@ class SellPromoView(discord.ui.View):
         return "\n".join(lines) + "\n" + footer
 
 
-class QtyPriceModal(discord.ui.Modal, title="Set Quantity & Price"):
+class QtyPriceModal(discord.ui.Modal, title="Set Quantity"):
     def __init__(self, view: "SellPromoView", item_id: int) -> None:
         super().__init__(timeout=60.0)
         self.view = view
         self.item_id = item_id
         item = view._get_item_by_id(item_id)
         init_qty = int(item.get("item_stock") or 1)
-        init_price = int(item.get("suggested_price") or item.get("price") or 0)
+        # Price diambil dari data item, bukan dari input user
         self.add_item(discord.ui.InputText(label="Kuantitas", style=discord.InputTextStyle.short,
                                           value=str(init_qty), required=True))
-        self.add_item(discord.ui.InputText(label="Harga per item", style=discord.InputTextStyle.short,
-                                          value=str(init_price), required=True))
 
     async def callback(self, interaction: discord.Interaction) -> None:
         qty = int(self.children[0].value)
-        price = int(self.children[1].value)
         item_id = self.item_id
-        # Store selection
+        # Store selection (quantity only, price dari database)
         if item_id in self.view.selected_items:
             self.view.selected_items[item_id] = qty
         else:
