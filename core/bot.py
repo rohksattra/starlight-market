@@ -33,6 +33,7 @@ EXTENSIONS: tuple[str, ...] = (
     "bot.events.activity",
     "bot.commands.orders",
     "bot.commands.market",
+    "bot.commands.sell_promo",
     "bot.commands.staff",
     "bot.commands.community",
     "bot.commands.personal",
