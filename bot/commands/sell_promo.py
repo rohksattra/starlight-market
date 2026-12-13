@@ -17,3 +17,7 @@ class SellPromoCommands(commands.Cog):
         user_id = interaction.user.id
         view = SellPromoView(ctx, user_id)
         await interaction.response.send_message(view=view, ephemeral=True)
+
+
+async def setup(bot: commands.Bot) -> None:
+    await bot.add_cog(SellPromoCommands(bot))
