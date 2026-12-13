@@ -36,7 +36,6 @@ EXTENSIONS: tuple[str, ...] = (
     "bot.commands.staff",
     "bot.commands.community",
     "bot.commands.personal",
-    "bot.commands.personal_promo",
 )
 
 
